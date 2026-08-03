@@ -41,7 +41,7 @@
 
 ```
 /workspace/
-├── hardware 上位机系统.py    # 主程序
+├── hardware上位机系统.py    # 主程序
 ├── test_simulator.py         # 测试模拟器（用于模拟下位机数据）
 └── README.md                 # 本说明文档
 ```
@@ -57,7 +57,7 @@ pip install PyQt5 pyqtgraph pyserial numpy
 ### 启动上位机
 
 ```bash
-python3 "hardware 上位机系统.py"
+python3 "hardware上位机系统.py"
 ```
 
 ### 使用测试模拟器（可选）
