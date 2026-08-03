@@ -153,6 +153,13 @@ class CommunicationThread(QThread):
         """配置TCP参数"""
         self.host = host
         self.port = port
+
+    def setup_calibration(self, offset: List[float], scale: List[float]):
+        """配置定位校准参数"""
+        if len(offset) >= 3:
+            self.data_processor.calibration_offset = [float(offset[0]), float(offset[1]), float(offset[2])]
+        if len(scale) >= 3:
+            self.data_processor.scale_factors = [float(scale[0]), float(scale[1]), float(scale[2])]
         
     def connect(self) -> bool:
         """建立连接"""
@@ -214,17 +221,16 @@ class CommunicationThread(QThread):
                 if self.serial_port and self.serial_port.is_open:
                     if self.serial_port.in_waiting > 0:
                         data = self.serial_port.read(self.serial_port.in_waiting)
-                        buffer += data
-                        self._process_buffer(buffer)
-                        buffer = b""
+                        buffer = self._process_buffer(buffer + data)
                 
                 elif self.tcp_socket:
                     try:
                         data = self.tcp_socket.recv(4096)
                         if data:
-                            buffer += data
-                            self._process_buffer(buffer)
-                            buffer = b""
+                            buffer = self._process_buffer(buffer + data)
+                        else:
+                            self.status_update.emit("TCP连接已关闭")
+                            break
                         time.sleep(0.01)
                     except BlockingIOError:
                         time.sleep(0.01)
@@ -240,10 +246,13 @@ class CommunicationThread(QThread):
                     self.error_occurred.emit(f"通信错误：{str(e)}")
                 time.sleep(0.1)
     
-    def _process_buffer(self, buffer: bytes):
-        """处理接收缓冲区"""
+    def _process_buffer(self, buffer: bytes) -> bytes:
+        """处理接收缓冲区，保留未换行的半包数据。"""
         lines = buffer.split(b'\n')
-        for line in lines:
+        remainder = lines[-1] if not buffer.endswith(b'\n') else b""
+        complete_lines = lines[:-1] if remainder else lines
+
+        for line in complete_lines:
             line = line.strip()
             if line:
                 parsed = self.data_processor.parse_data(line)
@@ -251,6 +260,8 @@ class CommunicationThread(QThread):
                     calibrated = self.data_processor.apply_calibration(parsed)
                     smoothed = self.data_processor.smooth_position(calibrated)
                     self.data_received.emit(smoothed)
+
+        return remainder
 
 
 class GLViewWidget(gl.GLViewWidget):
@@ -294,6 +305,7 @@ class GLViewWidget(gl.GLViewWidget):
         
         # 添加轨迹线
         self.trajectory = []
+        self.trajectory_limit = 100
         self.trajectory_item = gl.GLLinePlotItem(
             pos=np.array(self.trajectory),
             color=[0, 1, 0, 1],
@@ -353,8 +365,8 @@ class GLViewWidget(gl.GLViewWidget):
         
         # 更新轨迹
         self.trajectory.append([x, y, z])
-        if len(self.trajectory) > 100:
-            self.trajectory.pop(0)
+        if len(self.trajectory) > self.trajectory_limit:
+            self.trajectory = self.trajectory[-self.trajectory_limit:]
         self.trajectory_item.setData(pos=np.array(self.trajectory))
         
         # 更新标签
@@ -367,6 +379,13 @@ class GLViewWidget(gl.GLViewWidget):
         """设置边界框大小"""
         self.bbox_size = [x, y, z]
         self.update_bbox()
+
+    def set_trajectory_limit(self, limit: int):
+        """设置轨迹点保留数量"""
+        self.trajectory_limit = max(1, int(limit))
+        if len(self.trajectory) > self.trajectory_limit:
+            self.trajectory = self.trajectory[-self.trajectory_limit:]
+            self.trajectory_item.setData(pos=np.array(self.trajectory))
     
     def clear_trajectory(self):
         """清除轨迹"""
@@ -873,9 +892,18 @@ class MainWindow(QMainWindow):
     def apply_config(self):
         """应用配置"""
         conn = self.config.get("connection", {})
-        self.conn_type_combo.setCurrentText(conn.get("type", "Serial"))
+        conn_type = conn.get("type", "Serial")
+        self.conn_type_combo.setCurrentText(conn_type)
+        serial_port = conn.get("serial_port", "COM1")
+        if serial_port and self.serial_port_combo.findText(serial_port, Qt.MatchStartsWith) == -1:
+            self.serial_port_combo.insertItem(0, serial_port)
+        index = self.serial_port_combo.findText(serial_port, Qt.MatchStartsWith)
+        if index >= 0:
+            self.serial_port_combo.setCurrentIndex(index)
+        self.baudrate_combo.setCurrentText(str(conn.get("baudrate", 115200)))
         self.tcp_host_edit.setText(conn.get("tcp_host", "192.168.1.100"))
         self.tcp_port_spin.setValue(conn.get("tcp_port", 8080))
+        self.on_conn_type_changed(conn_type)
         
         view = self.config.get("view", {})
         self.gl_view.set_bbox_size(
@@ -883,6 +911,7 @@ class MainWindow(QMainWindow):
             view.get("bbox_y", 10.0),
             view.get("bbox_z", 10.0)
         )
+        self.gl_view.set_trajectory_limit(view.get("trail_length", 100))
     
     def on_conn_type_changed(self, conn_type: str):
         """连接类型改变"""
@@ -919,6 +948,10 @@ class MainWindow(QMainWindow):
             
             if conn_type == "serial":
                 port_text = self.serial_port_combo.currentText()
+                if not port_text or port_text == "无可用串口":
+                    self.on_error("没有可用串口，请刷新或在设置中指定串口")
+                    self.comm_thread = None
+                    return
                 port = port_text.split(" - ")[0] if " - " in port_text else port_text
                 baudrate = int(self.baudrate_combo.currentText())
                 self.comm_thread.setup_serial(port, baudrate)
@@ -926,6 +959,12 @@ class MainWindow(QMainWindow):
                 host = self.tcp_host_edit.text()
                 port = self.tcp_port_spin.value()
                 self.comm_thread.setup_tcp(host, port)
+
+            calib = self.config.get("calibration", {})
+            self.comm_thread.setup_calibration(
+                calib.get("offset", [0, 0, 0]),
+                calib.get("scale", [1, 1, 1])
+            )
             
             self.connect_btn.setText("连接中...")
             self.connect_btn.setEnabled(False)

@@ -8,10 +8,15 @@ import sys
 import os
 
 # 添加工作目录到路径
-sys.path.insert(0, '/workspace')
+REPO_ROOT = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, REPO_ROOT)
 
-# 直接执行文件内容来测试
-exec(open('/workspace/hardware 上位机系统.py', 'r', encoding='utf-8').read().split('class MainWindow')[0])
+# 只加载无 GUI/硬件依赖的数据处理类，避免测试环境缺少 PyQt/OpenGL/串口依赖时无法运行。
+from typing import Optional, Dict, Any
+import json
+source = open(os.path.join(REPO_ROOT, 'hardware上位机系统.py'), 'r', encoding='utf-8').read()
+data_processor_source = 'class DataProcessor' + source.split('class DataProcessor', 1)[1].split('class CommunicationThread', 1)[0]
+exec(data_processor_source)
 
 print("=" * 60)
 print("硬件电路上位机系统 - 核心功能测试")
@@ -90,7 +95,7 @@ test_config = {
     }
 }
 
-config_file = '/workspace/test_config.json'
+config_file = os.path.join(REPO_ROOT, 'test_config.json')
 with open(config_file, 'w', encoding='utf-8') as f:
     import json
     json.dump(test_config, f, indent=2)
@@ -115,6 +120,6 @@ print("  • 3D 可视化：OpenGL 渲染，可编辑边界框")
 print("  • 配置管理：自动保存和加载配置")
 print("  • 数据导出：支持 CSV 和 JSON 格式")
 print("\n使用方法:")
-print("  python3 '/workspace/hardware 上位机系统.py'")
+print("  python3 'hardware上位机系统.py'")
 print("\n测试模拟器:")
-print("  python3 '/workspace/test_simulator.py'")
+print("  python3 'test_simulator.py'")
