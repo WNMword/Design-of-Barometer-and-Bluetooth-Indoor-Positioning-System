@@ -1,30 +1,65 @@
 ```
+# Python
 __pycache__/
 *.pyc
 *.pyo
 *.pyd
+.Python
+env/
+venv/
+.venv/
+.ENV
+.env
+*.env
+.env.*
+.venv.bak/
+venv.bak/
+
+# Compiled and build artifacts
+*.o
+*.obj
+*.so
+*.a
+*.dll
+*.exe
+*.out
+build/
+dist/
+target/
+*.class
+
+# Dependencies
+node_modules/
+.julia/
+zig*/
+julia-*/
+
+# Logs and temp files
 *.log
 *.tmp
 *.swp
-.DS_Store
-Thumbs.db
+*.swo
+
+# Environment
 .env
 .env.local
-.env.*
+*.env.*
+
+# Editors
 .vscode/
 .idea/
+*.swp
+*.swo
+
+# Coverage
+.coverage
 coverage/
 htmlcov/
-.coverage
+
+# System files
+.DS_Store
+Thumbs.db
 .mypy_cache/
 .pytest_cache/
-dist/
-build/
-target/
 .gradle/
-node_modules/
-venv/
-.venv/
-.julia/
-zig-cache/
 ```
