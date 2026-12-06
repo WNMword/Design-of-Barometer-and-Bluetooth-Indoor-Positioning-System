@@ -315,7 +315,7 @@ class GLViewWidget(gl.GLViewWidget):
         
         # 添加标签
         self.label_item = gl.GLTextItem(
-            X=0, Y=0, Z=0,
+            pos=[0, 0, 0],
             text="Position: (0, 0, 0)",
             color=(1, 1, 1, 1)
         )
